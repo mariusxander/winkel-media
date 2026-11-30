@@ -354,10 +354,10 @@ function indexData() {
   S.asig.sel = new Set([...S.asig.sel].filter(id => S.clientMap[id]));
 }
 
-async function loadData(silent) {
+async function loadData(silent, fresh) {
   try {
     if (!silent) showLoading(true);
-    const d = await api('adminData', { desde: S.rango.desde, hasta: S.rango.hasta });
+    const d = await api('adminData', { desde: S.rango.desde, hasta: S.rango.hasta, ...(fresh ? { fresh: true } : {}) });   // el botón "Actualizar" salta la caché del servidor
     S.usuarios = d.usuarios || []; S.clientes = d.clientes || []; S.visitas = d.visitas || []; S.segs = d.segs || []; S.cerradas = d.cerradas || null; S.solic = d.solic || null; S.mudan = d.mudan || null; S.incs = d.incs || null; S.lab = d.lab || null; S.updated = new Date();
     S.visitas.forEach(v => { if (v.Status_Tienda === 'Avería CAM') v.Status_Tienda = 'Avería Otros'; });   // Avería CAM ya no existe: el historial antiguo cuenta como Avería Otros
     { const ids = new Set((S.incs || []).map(r => r.ID_Inc)); S.incv.sel = new Set([...S.incv.sel].filter(id => ids.has(id))); const cs = new Set((S.cerradas || []).map(c => c.ID_Cliente)); S.rev.sel = new Set([...S.rev.sel].filter(id => cs.has(id))); const so = new Set((S.solic || []).map(c => c.ID_Cliente)); S.sol.sel = new Set([...S.sol.sel].filter(id => so.has(id))); }
@@ -2320,7 +2320,7 @@ function bindEvents() {
   });
   $('#btnMenu').addEventListener('click', () => openDrawer(true));
   $('#backdrop').addEventListener('click', () => openDrawer(false));
-  $('#btnRefresh').addEventListener('click', () => loadData(false));
+  $('#btnRefresh').addEventListener('click', () => loadData(false, true));
   $('#btnLogout').addEventListener('click', () => { if (confirm('¿Cerrar sesión?')) logout(); });
   $('#nav').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) go(b.dataset.nav); });
   $('#modal').addEventListener('click', e => {
