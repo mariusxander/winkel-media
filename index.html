@@ -48,7 +48,7 @@
 
 <canvas id="cv" class="hidden"></canvas>
 
-<div id="loading" class="hidden fixed inset-0 z-[3000] bg-white/70 flex items-center justify-center"><div class="spinner"></div></div>
+<div id="loading" class="hidden fixed inset-0 z-[3000] bg-white/70 flex flex-col items-center justify-center gap-3"><div class="spinner"></div><div id="loadingMsg" class="hidden mx-6 text-center text-sm font-semibold text-slate-700 bg-white/90 rounded-xl px-3 py-2 shadow">El servidor está tardando más de lo normal… no cierres la app.</div></div>
 <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 z-[4000] max-w-[92%] px-4 py-2 rounded-xl text-sm text-white shadow-lg" style="top: calc(env(safe-area-inset-top) + 12px)"></div>
 
 <!-- ======================= LOGIN ======================= -->
@@ -83,7 +83,7 @@
       <h1 id="hdrTitle" class="text-lg font-semibold">Inicio</h1>
       <button id="btnSync" class="text-sm bg-white/15 rounded-lg px-3 py-1.5">↻ Actualizar</button>
     </div>
-    <div id="offBanner" class="hidden bg-amber-500 text-xs text-center py-1">Sin conexión — mostrando datos guardados</div>
+    <div id="offBanner" class="hidden bg-amber-500 text-xs text-center py-1 px-2">Sin conexión con el servidor — mostrando datos guardados · <button id="offRetry" class="underline font-bold">Reintentar</button><div id="offDet" class="text-[10px] opacity-80"></div></div>
   </header>
 
   <main class="relative flex-1 min-h-0">
@@ -165,6 +165,8 @@
  * ===================================================================== */
 const CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbxIezb0_xich82oQaUuiMuDDDvLWgpCyvcYVIcA84BwPLmMjoVBOwb3sbLi9NmKh7QXxA/exec',   // URL terminada en /exec
+  API_TIMEOUT_MS: 30000,                     // al LEER datos: si el servidor no responde en este tiempo se corta y se avisa (nunca al guardar)
+  API_REINTENTOS: 2,                         // al LEER datos: reintentos automáticos ante un fallo de red o de Google antes de mostrar "sin conexión"
   GEOCERCA_METROS: 100,
   FOTO_MAX_ANCHO: 1000,
   FOTO_CALIDAD: 0.65,
@@ -242,7 +244,14 @@ function toast(msg, type = 'info') {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => t.classList.add('hidden'), 4000);
 }
-const showLoading = b => $('#loading').classList.toggle('hidden', !b);
+let loadingTimer = null, loadingMsgTimer = null;
+const showLoading = b => {               // la capa de "cargando" nunca se queda bloqueando la pantalla más de 2 minutos; a los 15 s avisa que el servidor tarda
+  $('#loading').classList.toggle('hidden', !b); clearTimeout(loadingTimer); clearTimeout(loadingMsgTimer); $('#loadingMsg').classList.add('hidden');
+  if (b) {
+    loadingMsgTimer = setTimeout(() => $('#loadingMsg').classList.remove('hidden'), 15000);
+    loadingTimer = setTimeout(() => { $('#loading').classList.add('hidden'); toast('El servidor no respondió a tiempo. Revisa en Resueltas si se guardó antes de repetir.', 'warn'); }, 120000);
+  }
+};
 
 async function getDevice() {
   const ua = navigator.userAgent;
@@ -330,36 +339,72 @@ function loadCache() { try { return JSON.parse(localStorage.getItem(CONFIG.CACHE
 /* =====================================================================
  *  API (Apps Script Web App) — POST text/plain evita preflight CORS
  * ===================================================================== */
+const API_LECTURAS = ['getData', 'listClientes', 'listVisitas', 'listUsuarios', 'getLogs'];   // solo estas se reintentan (guardar nunca se repite: no duplica visitas)
+const espera = ms => new Promise(r => setTimeout(r, ms));
 async function api(action, data = {}) {
   if (/PEGA_AQUI/.test(CONFIG.API_URL)) throw new Error('Falta configurar CONFIG.API_URL en index.html');
-  let res;
+  const lectura = API_LECTURAS.includes(action), intentos = lectura ? 1 + (CONFIG.API_REINTENTOS || 0) : 1;
+  let ultimo = null, hechos = 0;
+  for (let i = 0; i < intentos; i++) {
+    if (i) await espera(1500 * i);                       // 1,5 s y luego 3 s
+    hechos++;
+    try { return await apiUna(action, data, lectura); }
+    catch (e) {
+      ultimo = e;
+      if (!e.offline && !e.reintentar) throw e;           // errores del sistema (validaciones, sesión) no se reintentan
+      console.warn('API', action, 'intento', hechos, 'de', intentos, '·', e.message);
+      if (e.timeout) break;                               // si el servidor está lento no se insiste (empeoraría la cola)
+    }
+  }
+  S.apiErr = { msg: ultimo.message, hora: new Date().toLocaleTimeString(), intentos: hechos };
+  throw ultimo;
+}
+async function apiUna(action, data, lectura) {
+  const ctl = lectura && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const to = ctl ? setTimeout(() => ctl.abort(), CONFIG.API_TIMEOUT_MS || 60000) : null;
   try {
-    res = await fetch(CONFIG.API_URL, {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({ action, token: S.token, ...data }),
-      redirect: 'follow'
-    });
-  } catch (e) {
-    const err = new Error('Sin conexión con el servidor');
-    err.offline = true;
-    throw err;
-  }
-  let json;
-  try { json = await res.json(); } catch (_) { throw new Error('Respuesta inválida del servidor'); }
-  if (!json.ok) {
-    if (json.code === 'AUTH') logout('Tu sesión expiró. Inicia sesión nuevamente.');
-    const err = new Error(json.error || 'Error desconocido');
-    err.code = json.code;
-    throw err;
-  }
-  return json.data;
+    let res;
+    try {
+      res = await fetch(CONFIG.API_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({ action, token: S.token, ...data }),
+        redirect: 'follow',
+        signal: ctl ? ctl.signal : undefined
+      });
+    } catch (e) {
+      const err = new Error(e && e.name === 'AbortError' ? 'El servidor tardó demasiado en responder' : 'Sin conexión con el servidor');
+      err.offline = true; err.timeout = !!(e && e.name === 'AbortError');
+      throw err;
+    }
+    let json;
+    try { json = await res.json(); } catch (e) {
+      if (e && e.name === 'AbortError') { const err = new Error('El servidor tardó demasiado en responder'); err.offline = true; err.timeout = true; throw err; }
+      const err = new Error('Respuesta inválida del servidor'); err.reintentar = lectura; throw err;
+    }
+    if (!json.ok) {
+      if (json.code === 'AUTH') logout('Tu sesión expiró. Inicia sesión nuevamente.');
+      const err = new Error(json.error || 'Error desconocido');
+      err.code = json.code;
+      throw err;
+    }
+    return json.data;
+  } finally { if (to) clearTimeout(to); }
 }
 
+let refrescando = null, otraVez = null;                  // nunca hay más de una carga en curso + una en espera (p. ej. al volver a la app repetidamente)
 async function refreshData(silent) {
+  if (refrescando) {                                     // ya hay una carga en curso: se encola UNA más (los datos pueden haber cambiado, p. ej. tras guardar)
+    if (!otraVez) otraVez = refrescando.catch(() => {}).then(() => { otraVez = null; return refreshData(silent); });
+    return otraVez;
+  }
+  refrescando = refreshDataUna(silent);
+  try { return await refrescando; } finally { refrescando = null; }
+}
+async function refreshDataUna(silent) {
   try {
     if (!silent) showLoading(true);
-    const d = await api('getData');
+    const d = await api('getData', silent ? {} : { fresh: true });   // "Actualizar" salta la caché del servidor
     S.clientes = d.clientes || [];
     S.visitas = d.visitas || [];
     S.usuarios = d.usuarios || [];
@@ -369,7 +414,11 @@ async function refreshData(silent) {
     $('#offBanner').classList.add('hidden');
     renderAll();
   } catch (e) {
-    if (e.offline) { $('#offBanner').classList.remove('hidden'); if (!silent) toast('Sin conexión: mostrando datos guardados', 'warn'); }
+    if (e.offline || e.reintentar) {
+      $('#offBanner').classList.remove('hidden');
+      const d = S.apiErr; $('#offDet').textContent = d ? `${d.msg} · ${d.hora} · ${d.intentos} intento(s)` : '';
+      if (!silent) toast('Sin conexión: mostrando datos guardados', 'warn');
+    }
     else if (e.code !== 'AUTH') toast(e.message, 'error');
   } finally { showLoading(false); }
 }
@@ -434,6 +483,15 @@ function setView(name) {
 
 function setFiltro(u) { S.filtroTec = u || ''; renderPendientes(); renderResueltas(); if (S.view === 'mapa') renderMapa(true); syncTecSelects(); }
 
+// Tras guardar: marca la visita como resuelta en la copia local para que salga de Pendientes sin esperar al servidor
+function marcarResueltaLocal(id) {
+  if (!id) return;
+  const v = (S.visitas || []).find(x => x.ID_Visita === id);
+  if (!v) return;
+  v.Estado_Tarea = 'Resuelta';
+  if (!v.Fecha_Resolucion) { const d = new Date(), z = n => String(n).padStart(2, '0'); v.Fecha_Resolucion = `${d.getFullYear()}-${z(d.getMonth() + 1)}-${z(d.getDate())} ${z(d.getHours())}:${z(d.getMinutes())}:${z(d.getSeconds())}`; }
+  try { renderAll(); } catch (e) {}
+}
 function renderAll() {
   syncTecSelects();
   renderInicio();
@@ -1397,7 +1455,7 @@ function openSeguimientoRemoto(o, prev) {
     const b = $('#btnSg'); b.disabled = true; b.textContent = 'Guardando…'; showLoading(true);
     try {
       await api('resolveVisit', { seguimientoDe: o.ID_Visita, tipoVisita: 'Visita Remota', status: st, observacion: obs });
-      toast('Visita recuperada correctamente', 'ok'); closeModal(); await refreshData(true);
+      toast('Visita recuperada correctamente', 'ok'); closeModal(); showLoading(false); refreshData(true);   // datos en segundo plano
     } catch (e) { showLoading(false); bad(e.message); b.disabled = false; b.textContent = 'Actualizar'; } finally { showLoading(false); }
   });
 }
@@ -1470,7 +1528,9 @@ async function guardarVisita() {
     });
     toast('Visita guardada correctamente', 'ok');
     closeModal();
-    await refreshData(true);
+    marcarResueltaLocal(v.ID_Visita);                 // la lista se actualiza al instante…
+    showLoading(false);
+    refreshData(true);                                // …y los datos del servidor llegan en segundo plano (la pantalla queda libre)
   } catch (e) {
     showLoading(false);
     if (e.code === 'GEOFENCE') alert('⚠️ ' + e.message); else fErr(e.message);
@@ -1583,6 +1643,7 @@ function bindEvents() {
 
   $$('.nav-btn').forEach(b => b.addEventListener('click', () => setView(b.dataset.nav)));
   $('#btnSync').addEventListener('click', () => refreshData(false));
+  $('#offRetry').addEventListener('click', () => refreshData(false));
   $('#fab').addEventListener('click', openFueraRuta);
   $('#btnFuera').addEventListener('click', openFueraRuta);
   $('#btnAsignar').addEventListener('click', openAsignar);
