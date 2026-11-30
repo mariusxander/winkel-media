@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Visitas Técnicas</title>
 <meta name="theme-color" content="#1d4ed8">
 <meta name="description" content="Gestión y auditoría de visitas técnicas a tiendas">
@@ -29,6 +29,7 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .me-dot { width: 18px; height: 18px; background: #f97316; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 4px rgba(249,115,22,.3); }
   .leaflet-popup-content { margin: 10px 12px; }
+  html, body { touch-action: manipulation; }   /* sin zoom por doble toque (el mapa conserva su propio zoom) */
   .inp { width: 100%; border: 1px solid #cbd5e1; background: #fff; border-radius: 12px; padding: 10px 12px; font-size: 16px; outline: none; }
   .inp:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.2); }
   .inp[readonly] { background: #f1f5f9; color: #475569; }
