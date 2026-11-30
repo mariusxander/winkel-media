@@ -1,5 +1,5 @@
 /* Service Worker — Panel de Supervisión (alcance: esta carpeta /admin/) */
-const VERSION = 'vta-v14';
+const VERSION = 'vta-v15';
 const SHELL_CACHE = 'vta-shell-' + VERSION;
 
 const SHELL = ['./', 'index.html', 'manifest.json', '../icons/admin-192.png', '../icons/admin-512.png', '../icons/admin-apple-touch.png'];
@@ -67,3 +67,4 @@ self.addEventListener('fetch', event => {
     event.respondWith(staleWhileRevalidate(req));
   }
 });
+
