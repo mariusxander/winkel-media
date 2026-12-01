@@ -6,7 +6,6 @@
 <title>Panel de Supervisión · Visitas Técnicas</title>
 <meta name="robots" content="noindex,nofollow">
 <meta name="theme-color" content="#F5982D">
-<meta name="description" content="Panel de Supervisión y Auditoria">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" type="image/png" href="../icons/admin-192.png?v=2">
 <link rel="apple-touch-icon" href="../icons/admin-apple-touch.png?v=2">
@@ -46,7 +45,7 @@
   /* Marca Winkel: naranja del logo #F5982D · naranja profundo #C2570C (texto blanco legible) · carbón del logo #231F20 */
   .wk-side { background: linear-gradient(180deg, #C2570C 0%, #AF4D0B 55%, #9A3F0A 100%); color: #fff; }
   .wk-sep { border-color: rgba(255,255,255,.22) !important; }
-  .wk-login { background: linear-gradient(135deg, #231F20 0%, #4A2611 50%, #C2570C 100%); }
+  .wk-login { background-color: #231F20; background-image: linear-gradient(135deg, #231F20 0%, #4A2611 50%, #C2570C 100%); }
   .navb { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: #fff; text-align: left; transition: background .12s; }
   .navb:hover { background: rgba(255,255,255,.14); }
   .navb.on { background: #fff; color: #9A3F0A; font-weight: 700; box-shadow: 0 2px 10px rgba(35,31,32,.18); }
@@ -297,19 +296,38 @@ const shortName = t => { const n = String((t && (t.Nombre_Apellido || t.Usuario)
 /* =====================================================================
  *  API
  * ===================================================================== */
+// Lecturas: hasta 2 reintentos ante fallos momentáneos de Google o de la red, y tiempo máximo de 45 s.
+// Escrituras: nunca se repiten solas; si Google no confirma, la pantalla verifica en los datos si se hicieron (err.incierto).
+const API_LECTURAS = ['adminData', 'getTiendas', 'getLab', 'tiendaHistorial', 'getLogs'];
+const espera = ms => new Promise(r => setTimeout(r, ms));
 async function api(action, data = {}) {
   if (/PEGA_AQUI/.test(CONFIG.API_URL)) throw new Error('Falta configurar CONFIG.API_URL en admin.html');
-  let res;
-  try {
-    res = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: S.token, ...data }), redirect: 'follow' });
-  } catch (e) { const err = new Error('Sin conexión con el servidor'); err.offline = true; throw err; }
-  let json;
-  try { json = await res.json(); } catch (_) { throw new Error('Respuesta inválida del servidor'); }
-  if (!json.ok) {
-    if (json.code === 'AUTH') logout('Tu sesión expiró. Inicia sesión nuevamente.');
-    const err = new Error(json.error || 'Error desconocido'); err.code = json.code; throw err;
+  const lectura = API_LECTURAS.includes(action), intentos = lectura ? 3 : 1;
+  let ultimo = null;
+  for (let i = 0; i < intentos; i++) {
+    if (i) await espera(1500 * i);
+    try { return await apiUna(action, data, lectura); }
+    catch (e) { ultimo = e; if (!e.incierto) throw e; if (e.timeout) break; }
   }
-  return json.data;
+  throw ultimo;
+}
+async function apiUna(action, data, lectura) {
+  const ctl = lectura && typeof AbortController !== 'undefined' ? new AbortController() : null;
+  const to = ctl ? setTimeout(() => ctl.abort(), 45000) : null;
+  const fallo = (msg, extra) => Object.assign(new Error(msg), { incierto: true }, extra || {});
+  try {
+    let res;
+    try {
+      res = await fetch(CONFIG.API_URL, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action, token: S.token, ...data }), redirect: 'follow', signal: ctl ? ctl.signal : undefined });
+    } catch (e) { throw fallo(e && e.name === 'AbortError' ? 'El servidor tardó demasiado en responder' : 'Sin conexión con el servidor', { offline: true, timeout: !!(e && e.name === 'AbortError') }); }
+    let json;
+    try { json = await res.json(); } catch (e) { throw fallo(e && e.name === 'AbortError' ? 'El servidor tardó demasiado en responder' : 'Respuesta inválida del servidor', { timeout: !!(e && e.name === 'AbortError') }); }
+    if (!json.ok) {
+      if (json.code === 'AUTH') logout('Tu sesión expiró. Inicia sesión nuevamente.');
+      const err = new Error(json.error || 'Error desconocido'); err.code = json.code; throw err;
+    }
+    return json.data;
+  } finally { if (to) clearTimeout(to); }
 }
 
 /* =====================================================================
@@ -1407,20 +1425,38 @@ async function ejecutarAsig() {
   if (!confirm(`¿Asignar ${plan.items.length} visitas?\n\n${resumen}${a0.etq ? '\n\nEtiqueta: ' + a0.etq : ''}${a0.prog ? '\nProgramadas: ' + fmtProg(a0.prog) : ''}`)) return;
   showLoading(true, 'Asignando visitas…');
   let ok = 0; const omit = []; let fallo = '';
+  const antes = new Set((S.visitas || []).map(v => v.ID_Visita));      // para verificar si Google creó las visitas aunque no haya confirmado
+  const porVerificar = [];
   try {
     const lotes = chunk(plan.items, CONFIG.LOTE_ASIGNAR);
     for (let i = 0; i < lotes.length; i++) {
       showLoading(true, `Asignando visitas… (${i + 1}/${lotes.length})`);
-      const r = await api('assignVisitsBulk', { items: lotes[i], omitirPendientes: S.asig.omitir, etiqueta: S.asig.etq, programada: S.asig.prog });
-      ok += r.asignadas; omit.push(...r.omitidas);
+      try {
+        const r = await api('assignVisitsBulk', { items: lotes[i], omitirPendientes: S.asig.omitir, etiqueta: S.asig.etq, programada: S.asig.prog });
+        ok += r.asignadas; omit.push(...r.omitidas);
+      } catch (e) { if (e.incierto) porVerificar.push(...lotes[i]); else throw e; }   // sin respuesta: se verifica al final
     }
   } catch (e) { fallo = e.message; }
-  S.asig.sel.clear(); S.asig.page = 1; if (!fallo) { S.asig.etq = ''; S.asig.prog = ''; }   // la etiqueta y la fecha no se arrastran al siguiente reparto
-  await loadData(true); showLoading(false);
+  S.asig.sel.clear(); S.asig.page = 1;
+  showLoading(true, porVerificar.length ? 'Verificando las visitas…' : 'Actualizando…');
+  try { await loadData(true); } catch (_) {}
+  let verificadas = 0; const noConf = [];
+  if (porVerificar.length) {
+    porVerificar.forEach(it => {
+      const hay = (S.visitas || []).some(v => !antes.has(v.ID_Visita) && v.ID_Cliente === it.idCliente && v.Usuario_Asignado === it.usuario && v.Estado_Tarea !== 'Resuelta');
+      if (hay) verificadas++; else noConf.push(it);
+    });
+    ok += verificadas;
+    if (noConf.length && !fallo) fallo = `El servidor no confirmó ${n0(noConf.length)} visita(s) y no aparecen en los datos: vuelve a asignarlas (con "Omitir tiendas que ya tienen una visita pendiente" no se duplican).`;
+    if (noConf.length) noConf.forEach(it => S.asig.sel.add(it.idCliente));   // quedan seleccionadas para reintentar
+  }
+  if (!fallo) { S.asig.etq = ''; S.asig.prog = ''; }   // la etiqueta y la fecha no se arrastran al siguiente reparto
+  showLoading(false);
   buildAsig();
   openModal(`<div class="p-5 space-y-3">
     <div class="text-lg font-bold ${fallo ? 'text-amber-700' : 'text-green-700'}">${fallo ? 'Asignación incompleta' : 'Asignación completada'}</div>
     <div class="text-sm">Visitas creadas: <b>${n0(ok)}</b>${omit.length ? ` · Omitidas: <b>${n0(omit.length)}</b>` : ''}</div>
+    ${verificadas ? `<div class="text-xs text-slate-600 bg-slate-50 rounded-lg p-2">El servidor tardó en responder, pero se verificó en los datos que <b>${n0(verificadas)}</b> visita(s) sí se crearon.</div>` : ''}
     ${fallo ? `<div class="text-sm text-red-700 bg-red-50 rounded-lg p-2">${esc(fallo)}</div>` : ''}
     ${omit.length ? `<div class="max-h-48 overflow-y-auto text-xs border border-slate-200 rounded-lg divide-y">${omit.slice(0, 80).map(o => `<div class="p-2"><b>${esc(o.idCliente)}</b> · ${esc(o.motivo)}</div>`).join('')}${omit.length > 80 ? `<div class="p-2 text-slate-400">… y ${omit.length - 80} más</div>` : ''}</div>` : ''}
     <button class="btn btn-primary w-full" data-close>Aceptar</button></div>`);
