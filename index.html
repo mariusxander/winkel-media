@@ -31,11 +31,12 @@
   .leaflet-popup-content { margin: 10px 12px; }
   /* Marca Winkel: naranja del logo #F5982D · naranja profundo #C2570C · carbón del logo #231F20 */
   :root { --wk: #F5982D; --wk-600: #E07512; --wk-700: #C2570C; --wk-ink: #231F20; }
-  .wk-bar { background: linear-gradient(135deg, #F8A646 0%, #F5982D 50%, #EF8B1E 100%); color: var(--wk-ink); box-shadow: 0 1px 0 rgba(35,31,32,.08); }
+  .wk-bar { background-color: #F5982D; background-image: linear-gradient(135deg, #F8A646 0%, #F5982D 50%, #EF8B1E 100%); color: var(--wk-ink); box-shadow: 0 1px 0 rgba(35,31,32,.08); }
   .wk-hbtn { background: rgba(255,255,255,.45); color: var(--wk-ink); border: 1px solid rgba(255,255,255,.6); font-weight: 600; }
   .wk-hbtn:active { background: rgba(255,255,255,.7); }
   .wk-off { background: var(--wk-ink); color: #FCD34D; }
-  .wk-login { background: linear-gradient(165deg, #F8AA4C 0%, #F5982D 45%, #E07512 100%); color: var(--wk-ink); }
+  .wk-login { background-color: #F5982D; background-image: linear-gradient(165deg, #F8AA4C 0%, #F5982D 45%, #E07512 100%); color: var(--wk-ink); }
+  /* iPhone (iOS 26): Safari pinta la barra de estado con el background-color del encabezado fijo; un degradado solo no cuenta */
   html, body { touch-action: manipulation; }   /* sin zoom por doble toque (el mapa conserva su propio zoom) */
   .inp { width: 100%; border: 1px solid #cbd5e1; background: #fff; border-radius: 12px; padding: 10px 12px; font-size: 16px; outline: none; }
   .inp:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.2); }
@@ -383,13 +384,13 @@ async function apiUna(action, data, lectura) {
       });
     } catch (e) {
       const err = new Error(e && e.name === 'AbortError' ? 'El servidor tardó demasiado en responder' : 'Sin conexión con el servidor');
-      err.offline = true; err.timeout = !!(e && e.name === 'AbortError');
+      err.offline = true; err.incierto = true; err.timeout = !!(e && e.name === 'AbortError');
       throw err;
     }
     let json;
     try { json = await res.json(); } catch (e) {
       if (e && e.name === 'AbortError') { const err = new Error('El servidor tardó demasiado en responder'); err.offline = true; err.timeout = true; throw err; }
-      const err = new Error('Respuesta inválida del servidor'); err.reintentar = lectura; throw err;
+      const err = new Error('Respuesta inválida del servidor'); err.reintentar = lectura; err.incierto = true; throw err;
     }
     if (!json.ok) {
       if (json.code === 'AUTH') logout('Tu sesión expiró. Inicia sesión nuevamente.');
@@ -835,7 +836,14 @@ function openAsignar() {
   $('#btnDoAsig').addEventListener('click', async () => {
     const b = $('#btnDoAsig'); b.disabled = true;
     try { showLoading(true); await api('assignVisit', { idCliente: sel.ID_Cliente, usuario: $('#asigTec').value, etiqueta: $('#asigEtq').value, programada: $('#asigProg').value }); toast('Visita asignada', 'ok'); closeModal(); await refreshData(true); }
-    catch (e) { toast(e.message, 'error'); b.disabled = false; } finally { showLoading(false); }
+    catch (e) {
+      if (e.incierto) {                                      // Google pudo haberla creado: se verifica
+        const antes = new Set((S.visitas || []).map(x => x.ID_Visita));
+        try { await refreshData(true); } catch (_) {}
+        if ((S.visitas || []).some(x => !antes.has(x.ID_Visita) && x.ID_Cliente === sel.ID_Cliente && x.Estado_Tarea !== 'Resuelta')) { toast('Visita asignada (verificada)', 'ok'); closeModal(); return; }
+      }
+      toast(e.message, 'error'); b.disabled = false;
+    } finally { showLoading(false); }
   });
 }
 
@@ -1541,8 +1549,20 @@ async function guardarVisita() {
     showLoading(false);
     refreshData(true);                                // …y los datos del servidor llegan en segundo plano (la pantalla queda libre)
   } catch (e) {
+    // Google pudo haber guardado aunque la respuesta no llegó: se verifica en los datos antes de avisar error
+    if (e.incierto && v.ID_Visita) {
+      showLoading(true);
+      try { await refreshData(true); } catch (_) {}
+      const ya = (S.visitas || []).find(x => x.ID_Visita === v.ID_Visita);
+      if (ya && ya.Estado_Tarea === 'Resuelta') {
+        showLoading(false); closeModal();
+        toast('Visita guardada (el servidor tardó en confirmar, pero se verificó que quedó registrada)', 'ok');
+        return;
+      }
+    }
     showLoading(false);
-    if (e.code === 'GEOFENCE') alert('⚠️ ' + e.message); else fErr(e.message);
+    if (e.code === 'GEOFENCE') alert('⚠️ ' + e.message);
+    else fErr(e.incierto ? e.message + '. No se pudo confirmar si se guardó: revisa en Resueltas antes de volver a intentarlo.' : e.message);
     btn.disabled = false; btn.textContent = 'Guardar visita';
   } finally { showLoading(false); }
 }
