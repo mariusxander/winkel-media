@@ -5,10 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Panel de Supervisión · Visitas Técnicas</title>
 <meta name="robots" content="noindex,nofollow">
-<meta name="theme-color" content="#0f172a">
+<meta name="theme-color" content="#F5982D">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" type="image/png" href="../icons/admin-192.png">
-<link rel="apple-touch-icon" href="../icons/admin-apple-touch.png">
+<link rel="icon" type="image/png" href="../icons/admin-192.png?v=2">
+<link rel="apple-touch-icon" href="../icons/admin-apple-touch.png?v=2">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
@@ -42,9 +42,14 @@
   .kpi > * { width: 100%; }
   .kpi:hover { box-shadow: 0 4px 14px rgba(15,23,42,.1); }
   .kpi:active { transform: scale(.99); }
-  .navb { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 10px; font-size: 14px; color: #cbd5e1; text-align: left; }
-  .navb:hover { background: #1e293b; }
-  .navb.on { background: #2563eb; color: #fff; }
+  /* Marca Winkel: naranja del logo #F5982D · naranja profundo #C2570C (texto blanco legible) · carbón del logo #231F20 */
+  .wk-side { background: linear-gradient(180deg, #C2570C 0%, #AF4D0B 55%, #9A3F0A 100%); color: #fff; }
+  .wk-sep { border-color: rgba(255,255,255,.22) !important; }
+  .wk-login { background: linear-gradient(135deg, #231F20 0%, #4A2611 50%, #C2570C 100%); }
+  .navb { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 10px; font-size: 14px; font-weight: 500; color: #fff; text-align: left; transition: background .12s; }
+  .navb:hover { background: rgba(255,255,255,.14); }
+  .navb.on { background: #fff; color: #9A3F0A; font-weight: 700; box-shadow: 0 2px 10px rgba(35,31,32,.18); }
+  #nav .badge { background: #231F20 !important; color: #fff !important; }
   .row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid #f1f5f9; cursor: pointer; }
   .row:hover { background: #f8fafc; }
   table.t { width: 100%; font-size: 13px; border-collapse: collapse; }
@@ -65,10 +70,10 @@
 <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 top-3 z-[4000] max-w-[92%] px-4 py-2 rounded-xl text-sm text-white shadow-lg"></div>
 
 <!-- ============ LOGIN ============ -->
-<div id="login" class="hidden min-h-screen flex items-center justify-center bg-gradient-to-br from-slate-900 via-blue-900 to-sky-700 p-4">
+<div id="login" class="hidden min-h-screen flex items-center justify-center wk-login p-4">
   <form id="loginForm" class="card w-full max-w-sm p-6 space-y-3 shadow-2xl">
     <div class="text-center mb-2">
-      <img src="../icons/admin-192.png" alt="" class="w-16 h-16 mx-auto rounded-2xl shadow mb-2">
+      <img src="../icons/winkel-logo.png?v=2" alt="Winkel · Media | Data Analytics" class="w-48 mx-auto mb-3">
       <h1 class="text-xl font-bold">Panel de Supervisión</h1>
       <p class="text-sm text-slate-500">Acceso exclusivo para Supervisores</p>
     </div>
@@ -84,16 +89,16 @@
 <div id="app" class="hidden min-h-screen">
   <div id="backdrop" class="hidden fixed inset-0 bg-black/50 z-30 lg:hidden"></div>
 
-  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-64 bg-slate-900 text-slate-200 flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-200">
-    <div class="flex items-center gap-3 px-4 py-4 border-b border-slate-800">
-      <img src="../icons/admin-192.png" alt="" class="w-9 h-9 rounded-lg">
-      <div class="leading-tight"><div class="font-bold text-white">Visitas Técnicas</div><div class="text-xs text-slate-400">Panel de Supervisión</div></div>
+  <aside id="sidebar" class="fixed inset-y-0 left-0 z-40 w-64 wk-side flex flex-col -translate-x-full lg:translate-x-0 transition-transform duration-200">
+    <div class="px-5 pt-5 pb-4 border-b wk-sep">
+      <img src="../icons/winkel-logo-blanco.png?v=2" alt="Winkel · Media | Data Analytics" class="w-40">
+      <div class="mt-2.5 text-[11px] font-bold uppercase text-white" style="letter-spacing:.16em">Panel de Supervisión</div>
     </div>
     <nav id="nav" class="flex-1 overflow-y-auto p-3 space-y-1"></nav>
-    <div class="p-3 border-t border-slate-800 space-y-2">
+    <div class="p-3 border-t wk-sep space-y-2">
       <div class="flex items-center gap-2 px-1">
-        <div id="uAvatar" class="w-9 h-9 rounded-full bg-blue-600 text-white font-bold text-sm flex items-center justify-center"></div>
-        <div class="min-w-0 leading-tight"><div id="uName" class="text-sm font-semibold text-white truncate"></div><div class="text-xs text-slate-400">Supervisor</div></div>
+        <div id="uAvatar" class="w-9 h-9 rounded-full bg-white font-bold text-sm flex items-center justify-center" style="color:#C2570C"></div>
+        <div class="min-w-0 leading-tight"><div id="uName" class="text-sm font-semibold text-white truncate"></div><div class="text-xs text-white/90">Supervisor</div></div>
       </div>
       <button id="btnInstall" class="js-install navb !py-2 !text-xs hidden">⬇ Instalar app</button>
       <a href="../index.html" class="navb !py-2 !text-xs">↗ Abrir app de campo</a>
@@ -2521,4 +2526,3 @@ init();
 </script>
 </body>
 </html>
-
