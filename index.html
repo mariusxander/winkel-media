@@ -4,15 +4,15 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Visitas Técnicas</title>
-<meta name="theme-color" content="#1d4ed8">
+<meta name="theme-color" content="#F5982D">
 <meta name="description" content="Gestión y auditoría de visitas técnicas a tiendas">
 <link rel="manifest" href="manifest.json">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="Visitas">
-<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
-<link rel="icon" type="image/png" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png?v=2">
+<link rel="icon" type="image/png" href="icons/icon-192.png?v=2">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
 <script src="https://cdn.tailwindcss.com"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -29,6 +29,13 @@
   @keyframes spin { to { transform: rotate(360deg); } }
   .me-dot { width: 18px; height: 18px; background: #f97316; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 4px rgba(249,115,22,.3); }
   .leaflet-popup-content { margin: 10px 12px; }
+  /* Marca Winkel: naranja del logo #F5982D · naranja profundo #C2570C · carbón del logo #231F20 */
+  :root { --wk: #F5982D; --wk-600: #E07512; --wk-700: #C2570C; --wk-ink: #231F20; }
+  .wk-bar { background: linear-gradient(135deg, #F8A646 0%, #F5982D 50%, #EF8B1E 100%); color: var(--wk-ink); box-shadow: 0 1px 0 rgba(35,31,32,.08); }
+  .wk-hbtn { background: rgba(255,255,255,.45); color: var(--wk-ink); border: 1px solid rgba(255,255,255,.6); font-weight: 600; }
+  .wk-hbtn:active { background: rgba(255,255,255,.7); }
+  .wk-off { background: var(--wk-ink); color: #FCD34D; }
+  .wk-login { background: linear-gradient(165deg, #F8AA4C 0%, #F5982D 45%, #E07512 100%); color: var(--wk-ink); }
   html, body { touch-action: manipulation; }   /* sin zoom por doble toque (el mapa conserva su propio zoom) */
   .inp { width: 100%; border: 1px solid #cbd5e1; background: #fff; border-radius: 12px; padding: 10px 12px; font-size: 16px; outline: none; }
   .inp:focus { border-color: #2563eb; box-shadow: 0 0 0 3px rgba(37,99,235,.2); }
@@ -53,13 +60,13 @@
 <div id="toast" class="hidden fixed left-1/2 -translate-x-1/2 z-[4000] max-w-[92%] px-4 py-2 rounded-xl text-sm text-white shadow-lg" style="top: calc(env(safe-area-inset-top) + 12px)"></div>
 
 <!-- ======================= LOGIN ======================= -->
-<div id="login" class="hidden fixed inset-0 overflow-y-auto bg-gradient-to-b from-blue-700 to-sky-500">
+<div id="login" class="hidden fixed inset-0 overflow-y-auto wk-login">
   <div class="min-h-full flex flex-col justify-center px-6 py-10">
     <div class="max-w-sm w-full mx-auto">
-      <div class="text-center text-white mb-6">
-        <img src="icons/icon-192.png" alt="" class="w-20 h-20 mx-auto rounded-2xl shadow-lg mb-3">
-        <h1 class="text-2xl font-bold">Visitas Técnicas</h1>
-        <p class="text-blue-100 text-sm">Auditoría de bodegas, markets y minimarkets</p>
+      <div class="text-center mb-6">
+        <img src="icons/icon-192.png?v=2" alt="" class="w-20 h-20 mx-auto rounded-[22px] shadow-xl ring-4 ring-white/50 mb-3">
+        <h1 class="text-2xl font-extrabold tracking-tight">Visitas Técnicas</h1>
+        <p class="text-sm font-medium opacity-80">Auditoría de bodegas, markets y minimarkets</p>
       </div>
       <form id="loginForm" class="bg-white rounded-2xl p-5 shadow-xl space-y-3" autocomplete="on">
         <div><label class="lbl" for="lgUser">Usuario</label><input id="lgUser" class="inp" autocomplete="username" autocapitalize="none" autocorrect="off" required></div>
@@ -73,18 +80,19 @@
         <div id="lgErr" class="hidden text-sm text-red-600 bg-red-50 rounded-lg p-2"></div>
         <button id="lgBtn" class="btn btn-primary w-full">Iniciar sesión</button>
       </form>
+      <img src="icons/winkel-logo-blanco.png?v=2" alt="Winkel · Media | Data Analytics" class="w-36 mx-auto mt-8 opacity-95">
     </div>
   </div>
 </div>
 
 <!-- ======================= APP SHELL ======================= -->
 <div id="shell" class="hidden fixed inset-0 flex flex-col">
-  <header class="bg-blue-700 text-white pt-safe">
+  <header class="wk-bar pt-safe">
     <div class="flex items-center justify-between px-4 py-3">
-      <h1 id="hdrTitle" class="text-lg font-semibold">Inicio</h1>
-      <button id="btnSync" class="text-sm bg-white/15 rounded-lg px-3 py-1.5">↻ Actualizar</button>
+      <h1 id="hdrTitle" class="text-lg font-bold">Inicio</h1>
+      <button id="btnSync" class="wk-hbtn text-sm rounded-lg px-3 py-1.5">↻ Actualizar</button>
     </div>
-    <div id="offBanner" class="hidden bg-amber-500 text-xs text-center py-1 px-2">Sin conexión con el servidor — mostrando datos guardados · <button id="offRetry" class="underline font-bold">Reintentar</button><div id="offDet" class="text-[10px] opacity-80"></div></div>
+    <div id="offBanner" class="hidden wk-off text-xs text-center py-1 px-2">Sin conexión con el servidor — mostrando datos guardados · <button id="offRetry" class="underline font-bold">Reintentar</button><div id="offDet" class="text-[10px] opacity-80"></div></div>
   </header>
 
   <main class="relative flex-1 min-h-0">
