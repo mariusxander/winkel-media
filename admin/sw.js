@@ -1,8 +1,8 @@
 /* Service Worker — Panel de Supervisión (alcance: esta carpeta /admin/) */
-const VERSION = 'vta-v15';
+const VERSION = 'vta-v16';
 const SHELL_CACHE = 'vta-shell-' + VERSION;
 
-const SHELL = ['./', 'index.html', 'manifest.json', '../icons/admin-192.png', '../icons/admin-512.png', '../icons/admin-apple-touch.png'];
+const SHELL = ['./', 'index.html', 'manifest.json', '../icons/admin-192.png?v=2', '../icons/admin-512.png?v=2', '../icons/admin-maskable-512.png?v=2', '../icons/admin-apple-touch.png?v=2', '../icons/winkel-logo.png?v=2', '../icons/winkel-logo-blanco.png?v=2'];
 const CDN = [
   'https://cdn.tailwindcss.com',
   'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.js'
@@ -67,4 +67,3 @@ self.addEventListener('fetch', event => {
     event.respondWith(staleWhileRevalidate(req));
   }
 });
-
