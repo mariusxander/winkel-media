@@ -1,5 +1,5 @@
 {
-  "name": "Panel de Supervisión · Visitas Técnicas",
+  "name": "Panel de Supervisión · Winkel",
   "short_name": "Supervisión",
   "description": "Dashboard y asignación masiva de visitas técnicas para Supervisores",
   "lang": "es",
@@ -7,12 +7,30 @@
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#0f172a",
-  "theme_color": "#0f172a",
-  "categories": ["business", "productivity"],
+  "background_color": "#231F20",
+  "theme_color": "#F5982D",
+  "categories": [
+    "business",
+    "productivity"
+  ],
   "icons": [
-    { "src": "../icons/admin-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
-    { "src": "../icons/admin-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
-    { "src": "../icons/admin-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+    {
+      "src": "../icons/admin-192.png?v=2",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../icons/admin-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "../icons/admin-maskable-512.png?v=2",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
+    }
   ]
 }
