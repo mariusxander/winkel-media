@@ -647,13 +647,14 @@ function renderDash() {
     ${techCard('ch-t2', 'Visitas activas por técnico', techs, res, ACT.map(s => ({ label: s, color: COLOR[s], match: v => v.Status_Tienda === s, drill: { status: [s] } })))}
     ${techCard('ch-t3', 'Averías por técnico', techs, res, AV.map(s => ({ label: s, color: COLOR[s], match: v => v.Status_Tienda === s, drill: { status: [s] } })))}
     ${techCard('ch-t5', 'Retiro de equipos por técnico (Avería NUC/RB)', techs, res, [RET.nuc, RET.rb].map(k => ({ label: 'Se recogió ' + k, color: RET_COLOR[k], match: v => v.Status_Tienda === 'Avería NUC/RB' && v.Retiro_Equipos === k, drill: { status: ['Avería NUC/RB'], retiro: [k] } })))}
-    ${techCard('ch-t6', 'Instalación, reinstalación y USB por técnico', techs, res, [
+    ${techCard('ch-t6', 'Instalación, reinstalación, USB y mantenimiento por técnico', techs, res, [
       { label: 'Instaló NUC', color: REI_COLOR['iNUC'], match: v => v.Instalacion_Equipo === 'NUC', drill: { instal: ['NUC'] } },
       { label: 'Instaló RB', color: REI_COLOR['iRB'], match: v => v.Instalacion_Equipo === 'RB', drill: { instal: ['RB'] } },
       { label: 'Reinstaló NUC', color: REI_COLOR['NUC'], match: v => v.Reinstalacion_Equipo === 'NUC', drill: { reinst: ['NUC'] } },
       { label: 'Reinstaló RB', color: REI_COLOR['RB'], match: v => v.Reinstalacion_Equipo === 'RB', drill: { reinst: ['RB'] } },
       { label: 'USB en monitor', color: REI_COLOR.usb, match: v => v.USB_Monitor === 'SI', drill: { usb: true } },
-      { label: 'USB retirado', color: '#dc2626', match: v => !!v.Retiro_USB, drill: { usbret: true } }], false)}
+      { label: 'USB retirado', color: '#dc2626', match: v => !!v.Retiro_USB, drill: { usbret: true } },
+      { label: 'Mantenimiento', color: REI_COLOR.mant, match: v => v.Mantenimiento === 'SI', drill: { mant: true } }], false)}
     ${techCard('ch-t4', 'Tiendas cerradas y no visitados por técnico', techs, res, [
       { label: 'Tienda Cerrada', color: COLOR['Tienda Cerrada'], match: v => v.Status_Tienda === 'Tienda Cerrada', drill: { status: ['Tienda Cerrada'] } },
       { label: 'No Visitado', color: COLOR['No Visitado'], match: v => v.Tipo_Visita === 'No Visitado', drill: { tipo: 'No Visitado' } }], false)}
@@ -791,7 +792,7 @@ function renderInc() {
     ${kpiH('Se reinstaló RB', n0(reR.length), { color: 'text-emerald-500', dot: REI_COLOR['RB'], d: { reinst: ['RB'], label: 'Se reinstaló RB' }, sub: `${n0(okv(reR))} validados · ${n0(reR.length - okv(reR))} sin validar` })}
     ${kpiH('USB en monitor', n0(usbN), { color: 'text-indigo-600', dot: REI_COLOR.usb, d: { usb: true, label: 'Visitas con USB dejado en el monitor' }, sub: 'solo en Activa Sin Validación' })}
     ${kpiH('USB retirados', n0(usbRetN), { color: 'text-red-600', dot: '#dc2626', d: { usbret: true, label: 'Visitas en que un Supervisor retiró el USB del monitor' }, sub: 'solo lo retira un Supervisor' })}
-    ${mantN ? kpiH('Mantenimientos (histórico)', n0(mantN), { color: 'text-slate-700', dot: REI_COLOR.mant, d: { mant: true, label: 'Visitas con mantenimiento (ya no se pregunta)' }, sub: `${pct(mantN, fis)}% de las visitas físicas · ya no se registra` }) : ''}
+    ${kpiH('🛠️ Mantenimientos', n0(mantN), { color: 'text-slate-700', dot: REI_COLOR.mant, d: { mant: true, label: 'Visitas con mantenimiento del equipo' }, sub: `${pct(mantN, fis)}% de las visitas físicas` })}
   </div>
 
   <div id="drillBoxI" class="mt-5"></div>`;
