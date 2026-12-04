@@ -1,5 +1,5 @@
 /* Service Worker — Visitas Técnicas PWA */
-const VERSION = 'vt-v23';
+const VERSION = 'vt-v24';
 const SHELL_CACHE = 'vt-shell-' + VERSION;
 const TILE_CACHE = 'vt-tiles-v1';
 const MAX_TILES = 400;
