@@ -1034,6 +1034,10 @@ function openVisita(arg) {
         <p class="text-xs text-indigo-700 mt-1">Obligatorio responder: aún no sabemos si esta tienda tiene USB. Una vez guardado no se vuelve a preguntar.</p></div>
       <div id="fUsbRetRow" class="hidden"><label class="flex items-center gap-3 text-sm font-medium text-slate-800"><input id="fUsbRet" type="checkbox" class="w-5 h-5 accent-red-600"> Se retira el USB del monitor <span class="badge bg-purple-100 text-purple-700">Supervisor</span></label></div>
     </div>
+    <div id="fMantBox" class="hidden rounded-xl border border-slate-200 bg-slate-50 p-3">
+      <label class="flex items-center gap-3 text-sm font-medium text-slate-800"><input id="fMant" type="checkbox" class="w-5 h-5 accent-slate-700"> 🛠️ Se hizo mantenimiento del equipo</label>
+      <p class="text-xs text-slate-500 mt-1">Opcional. Queda registrado quién lo hizo y cuándo (fecha de esta visita).</p>
+    </div>
     <div id="fPerBox" class="hidden rounded-xl border-2 border-amber-400 bg-amber-50 p-3 space-y-2">
       <div class="text-sm font-semibold text-amber-900">🔌 Esta tienda tiene “Revisar periféricos” pendiente</div>
       <div class="text-sm font-medium text-slate-800">¿Se solucionó el problema de los periféricos? <span class="text-red-600">*</span></div>
@@ -1142,6 +1146,7 @@ function confAplica() { const st = $('#fStatus').value; return esFisica() && !!s
 function sinEq() { return !!eqInfo().sinEq; }
 function sinUsb() { return !!eqInfo().sinUsb; }
 function saleDelProyecto() { return $('#fStatus').value === 'Tienda Retirada'; }
+function mantAplica() { return confAplica() && !saleDelProyecto(); }   // mantenimiento (opcional): visita física, salvo Tienda Cerrada / Retirada
 function usbRetAplica() { return confAplica() && !saleDelProyecto() && isSup() && !!eqInfo().usb; }   // solo Supervisor, solo si la tienda tiene USB registrado
 function eqConfAplica() { return confAplica() && sinEq() && !(retiroAplica() && ($('#fRetNuc').checked || $('#fRetRb').checked)) && !(reinstAplica() && ($('#fReNuc').checked || $('#fReRb').checked)); }
 /* Solicitud de Retiro abierta en la tienda: la visita (física o remota) responde qué pasó y de ahí sale el Status */
@@ -1219,7 +1224,7 @@ function syncSeg() {
 function syncExtras() {
   syncSeg();
   [['#fRetiroBox', retiroAplica(), ['#fRetNuc', '#fRetRb', '#fRetNo']], ['#fReinstBox', reinstAplica(), ['#fReNuc', '#fReRb']],
-   ['#fPerBox', perAplica(), ['#fPerSi', '#fPerNo']]].forEach(([box, on, checks]) => {
+   ['#fPerBox', perAplica(), ['#fPerSi', '#fPerNo']], ['#fMantBox', mantAplica(), ['#fMant']]].forEach(([box, on, checks]) => {
     $(box).classList.toggle('hidden', !on);
     if (!on) checks.forEach(c => { $(c).checked = false; });   // al ocultarse se descartan las marcas
   });
@@ -1528,6 +1533,7 @@ async function guardarVisita() {
       reinstalaNuc: reinstAplica() && $('#fReNuc').checked,
       reinstalaRb: reinstAplica() && $('#fReRb').checked,
       usbMonitor: usbAplica() && $('#fUsb').checked,
+      mantenimiento: mantAplica() && $('#fMant').checked,
       confirmaUsb: confAplica() && $('#fUsbEx').checked,
       retiroUsb: usbRetAplica() && $('#fUsbRet').checked,
       usbNo: confAplica() && $('#fUsbNo').checked,
