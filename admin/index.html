@@ -474,6 +474,7 @@ function filterBar() {
       <option value="">Todos los técnicos</option>
       ${tecs.map(u => `<option value="${esc(u.Usuario)}" ${S.filtroTec === u.Usuario ? 'selected' : ''}>${esc(u.Nombre_Apellido)}</option>`).join('')}
     </select>
+    ${S.view === 'dash' ? `<button type="button" class="btn btn-outline !py-1 !px-2.5 text-xs" data-rpt title="Compartir el dashboard como imágenes PNG (WhatsApp) o PDF">📤 Compartir</button>` : ''}
   </div>`;
 }
 
@@ -483,6 +484,7 @@ function filterBar() {
 let DR = [];            // registro de "drill-downs" para los data-di
 let CH = {};            // instancias de Chart.js
 let CQ = [];            // cola de gráficos por crear
+let CFGS = {};          // configuración de los gráficos del Dashboard (para exportarlos como imagen)
 const D = o => (DR.push(o), DR.length - 1);
 
 function destroyCharts() { Object.keys(CH).forEach(k => { try { CH[k].destroy(); } catch (_) {} }); CH = {}; }
@@ -584,7 +586,7 @@ function applyDrill(list, d) {
 }
 
 function renderDash() {
-  destroyCharts(); DR = []; CQ = [];
+  destroyCharts(); DR = []; CQ = []; CFGS = {};
   const { res, pend, asig, ret: retL } = sets(true);
   const total = res.length, c = fn => res.filter(fn).length;
   const fis = c(v => v.Tipo_Visita === 'Visita Física'), rem = c(v => v.Tipo_Visita === 'Visita Remota'), nov = c(v => v.Tipo_Visita === 'No Visitado');
@@ -604,6 +606,7 @@ function renderDash() {
   const distAvg = dists.length ? Math.round(dists.reduce((a, b) => a + b, 0) / dists.length) : null;
   const carga = total + pend.length, avance = pct(total, carga);
   const techs = techsIn(res, pend, asig);
+  S.rpt = { total, asigN: asig.length, pendN: pend.length, atras, nProgPend, avance, fis, rem, nov, fuera, distAvg, st: { ...st }, act, ave, cer, ret, retN: retL.length, tabla: resumenRows(techs, res, pend, asig) };   // datos para Compartir (PNG/PDF)
 
   const kpi = (label, val, o = {}) => `<button class="card kpi" ${o.d !== undefined ? `data-di="${D(o.d)}"` : ''} ${o.go ? `data-go="${o.go}"` : ''}>
       <div class="text-xs font-semibold text-slate-500 flex items-center gap-1.5">${o.dot ? `<i class="dot" style="background:${o.dot}"></i>` : ''}${label}</div>
@@ -680,19 +683,19 @@ function renderDash() {
   <div id="drillBox" class="mt-5"></div>`;
 
   // Gráficos
-  CQ.push({ id: 'ch-tipo', cfg: {
+  CQ.push({ id: 'ch-tipo', title: 'Tipo de visita', cfg: {
     type: 'doughnut', data: { labels: TIPOS, datasets: [{ data: [fis, rem, nov], backgroundColor: TIPOS.map(col), borderWidth: 2, borderColor: '#fff' }] },
     options: { responsive: true, maintainAspectRatio: false, cutout: '62%', plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } },
       onClick: (e, els) => { if (els.length) setDrill({ tipo: TIPOS[els[0].index], label: TIPOS[els[0].index] }); }, onHover: hoverPtr },
     plugins: [{ id: 'center', afterDraw(ch) { const a = ch.chartArea; if (!a) return; const x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2, g = ch.ctx; g.save(); g.textAlign = 'center'; g.fillStyle = '#0f172a'; g.font = '700 26px system-ui'; g.fillText(String(total), x, y + 6); g.fillStyle = '#94a3b8'; g.font = '12px system-ui'; g.fillText('visitas', x, y + 24); g.restore(); } }]
   } });
-  CQ.push({ id: 'ch-inc', cfg: {
+  CQ.push({ id: 'ch-inc', title: 'Incidencias', cfg: {
     type: 'bar', data: { labels: INC, datasets: [{ data: INC.map(s => st[s]), backgroundColor: INC.map(col), borderRadius: 4 }] },
     options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { display: false } }, scales: { x: { beginAtZero: true, ticks: { precision: 0 } } },
       onClick: (e, els) => { if (els.length) setDrill({ status: [INC[els[0].index]], label: INC[els[0].index] }); }, onHover: hoverPtr }
   } });
   const bl = bucketLabels(res);
-  CQ.push({ id: 'ch-trend', cfg: {
+  CQ.push({ id: 'ch-trend', title: `Visitas ${bucketMode() === 'h' ? 'por hora' : bucketMode() === 'd' ? 'por día' : 'por mes'}`, cfg: {
     type: 'bar', data: { labels: bl.map(b => b[1]), datasets: TIPOS.map(t => ({ label: t, backgroundColor: col(t), data: bl.map(b => res.filter(v => v.Tipo_Visita === t && bucketKey(v) === b[0]).length) })) },
     options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } }, scales: { x: { stacked: true }, y: { stacked: true, beginAtZero: true, ticks: { precision: 0 } } },
       onClick: (e, els) => { if (els.length) { const el = els[0]; setDrill({ tipo: TIPOS[el.datasetIndex], bucket: bl[el.index][0], label: `${TIPOS[el.datasetIndex]} · ${bl[el.index][1]}` }); } }, onHover: hoverPtr }
@@ -1081,7 +1084,7 @@ const hoverPtr = (e, els) => { if (e && e.native && e.native.target) e.native.ta
 function techCard(id, title, techs, res, series, stacked = true) {
   const h = Math.max(190, techs.length * 40 + 90);
   if (!techs.length) return `<div class="card p-3"><div class="text-sm font-semibold mb-2">${title}</div><div class="text-sm text-slate-400 p-6 text-center">Sin técnicos</div></div>`;
-  CQ.push({ id, cfg: {
+  CQ.push({ id, title, h, cfg: {
     type: 'bar',
     data: { labels: techs.map(shortName), datasets: series.map(s => ({ label: s.label, backgroundColor: s.color, borderRadius: 3, data: techs.map(t => res.filter(v => v.Usuario_Asignado === t.Usuario && s.match(v)).length) })) },
     options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom', labels: { boxWidth: 12 } } },
@@ -1095,23 +1098,309 @@ function buildCharts() {
   CQ.forEach(q => {
     const cv = document.getElementById(q.id); if (!cv) return;
     if (typeof Chart === 'undefined') { cv.parentElement.innerHTML = '<div class="text-sm text-slate-500 p-4">No se pudo cargar la librería de gráficos. Revisa tu conexión.</div>'; return; }
+    CFGS[q.id] = { title: q.title || '', h: q.h, cfg: q.cfg };
     try { CH[q.id] = new Chart(cv, q.cfg); } catch (e) { cv.parentElement.innerHTML = '<div class="text-sm text-red-600 p-4">Error al dibujar el gráfico.</div>'; }
   });
   CQ = [];
 }
 
-function resumenTable(techs, res, pend, asig) {
-  const rows = techs.map(t => {
+function resumenRows(techs, res, pend, asig) {
+  return techs.map(t => {
     const r = res.filter(v => v.Usuario_Asignado === t.Usuario), p = pend.filter(v => v.Usuario_Asignado === t.Usuario), a = asig.filter(v => v.Usuario_Asignado === t.Usuario);
     const f = x => r.filter(x).length;
     return { t, a: a.length, r: r.length, p: p.length, fis: f(v => v.Tipo_Visita === 'Visita Física'), rem: f(v => v.Tipo_Visita === 'Visita Remota'), nov: f(v => v.Tipo_Visita === 'No Visitado'),
       act: f(v => ACT.includes(v.Status_Tienda)), ave: f(v => AV.includes(v.Status_Tienda)), cer: f(v => v.Status_Tienda === 'Tienda Cerrada') };
   }).sort((x, y) => y.r - x.r);
+}
+function resumenTable(techs, res, pend, asig) {
+  const rows = resumenRows(techs, res, pend, asig);
   const sum = k => rows.reduce((a, r) => a + r[k], 0);
   if (!rows.length) return '<div class="p-6 text-center text-sm text-slate-400">Sin técnicos</div>';
   return `<table class="t"><thead><tr><th>Técnico</th><th>Asignadas</th><th>Resueltas</th><th>Pendientes</th><th>Físicas</th><th>Remotas</th><th>No visit.</th><th>Activas</th><th>Averías</th><th>Cerradas</th><th>Avance</th></tr></thead><tbody>
     ${rows.map(r => `<tr class="clk" data-di="${D({ tec: r.t.Usuario, label: 'Visitas de ' + shortName(r.t) })}"><td class="font-medium whitespace-nowrap">${esc(r.t.Nombre_Apellido)}</td><td>${r.a}</td><td><b>${r.r}</b></td><td>${r.p}</td><td>${r.fis}</td><td>${r.rem}</td><td>${r.nov}</td><td class="text-green-700">${r.act}</td><td class="text-red-700">${r.ave}</td><td>${r.cer}</td><td>${pct(r.r, r.r + r.p)}%</td></tr>`).join('')}
     <tr class="bg-slate-50 font-semibold"><td>Total</td><td>${sum('a')}</td><td>${sum('r')}</td><td>${sum('p')}</td><td>${sum('fis')}</td><td>${sum('rem')}</td><td>${sum('nov')}</td><td>${sum('act')}</td><td>${sum('ave')}</td><td>${sum('cer')}</td><td>${pct(sum('r'), sum('r') + sum('p'))}%</td></tr></tbody></table>`;
+}
+
+/* ============================================================
+ *  COMPARTIR DASHBOARD · imágenes PNG (WhatsApp) o PDF
+ *  El reporte se dibuja en <canvas> sin librerías externas: encabezado Winkel con periodo, técnico y hora,
+ *  y las secciones elegidas en un diseño fijo y legible (no depende del tamaño de la pantalla).
+ *  Los gráficos se vuelven a dibujar con Chart.js a tamaño fijo y con letra más grande.
+ * ============================================================ */
+const RPT_SECS = [['vol', 'Volumen de visitas', 'volumen'], ['tipo', 'Tipo de visita', 'tipo-de-visita'], ['inc', 'Incidencias del periodo', 'incidencias'],
+  ['dist', 'Distribución y tendencia', 'distribucion'], ['tec', 'Desempeño por técnico', 'desempeno-tecnicos'], ['res', 'Resumen por técnico', 'resumen-tecnicos']];
+const RPT = { W: 1000, PAD: 40, GAP: 20, FF: '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif', ORANGE: '#F5982D', INK: '#231F20' };
+let rptLogo = null;
+function rptPrefs(v) { try { if (v) localStorage.setItem('rptPrefs', JSON.stringify(v)); return JSON.parse(localStorage.getItem('rptPrefs') || 'null'); } catch (_) { return v || null; } }
+function rptCargarLogo() {
+  if (rptLogo) return Promise.resolve(rptLogo);
+  return new Promise(res => { const im = new Image(); im.onload = () => { rptLogo = im; res(im); }; im.onerror = () => res(null); im.src = '../icons/winkel-logo.png?v=2'; });
+}
+function fechaHoraTxt(d) { const z = n => String(n).padStart(2, '0'); return `${z(d.getDate())}/${z(d.getMonth() + 1)}/${d.getFullYear()} ${z(d.getHours())}:${z(d.getMinutes())}`; }
+
+// "Pintor": en modo dry solo mide (para calcular el alto de la imagen antes de dibujarla)
+function rptPainter(g, dry, S) {
+  const P = { g, dry, S: S || 1 };
+  P.font = (sz, w) => { g.font = `${w || 400} ${sz}px ${RPT.FF}`; };
+  P.fit = (t, max) => { if (g.measureText(t).width <= max) return t; while (t.length > 1 && g.measureText(t + '…').width > max) t = t.slice(0, -1); return t + '…'; };
+  P.text = (s, x, y, o = {}) => {
+    let size = o.size || 20; P.font(size, o.weight); let t = String(s);
+    if (o.shrink) while (size > 11 && g.measureText(t).width > o.shrink) { size--; P.font(size, o.weight); }
+    if (o.max) t = P.fit(t, o.max);
+    if (!dry) { g.textAlign = o.align || 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = o.color || '#0f172a'; g.fillText(t, x, y); }
+    return g.measureText(t).width;
+  };
+  P.wrap = (t, max, size, weight, nmax) => { P.font(size, weight); const out = []; let cur = ''; String(t).split(' ').forEach(w => { const c = cur ? cur + ' ' + w : w; if (g.measureText(c).width <= max || !cur) cur = c; else { out.push(cur); cur = w; } }); if (cur) out.push(cur); if (out.length > nmax) { out.length = nmax; out[nmax - 1] = P.fit(out[nmax - 1] + '…', max); } return out; };
+  P.rect = (x, y, w, h, r, fill, stroke) => {
+    if (dry) return; g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h);
+    if (fill) { g.fillStyle = fill; g.fill(); } if (stroke) { g.strokeStyle = stroke; g.lineWidth = 1.5; g.stroke(); }
+  };
+  P.card = (x, y, w, h) => P.rect(x, y, w, h, 16, '#ffffff', '#e2e8f0');
+  P.line = (x, y, w, c) => { if (!dry) { g.fillStyle = c || '#f1f5f9'; g.fillRect(x, y, w, 1.5); } };
+  P.dot = (x, y, c) => { if (dry) return; g.beginPath(); g.arc(x, y, 7, 0, Math.PI * 2); g.fillStyle = c; g.fill(); };
+  return P;
+}
+function rptGrid(P, y, n, cols, h, fn) {
+  const w = (RPT.W - 2 * RPT.PAD - (cols - 1) * RPT.GAP) / cols;
+  for (let i = 0; i < n; i++) fn(RPT.PAD + (i % cols) * (w + RPT.GAP), y + Math.floor(i / cols) * (h + RPT.GAP), w, h, i);
+  return y + Math.ceil(n / cols) * (h + RPT.GAP) - RPT.GAP;
+}
+function rptKpi(P, x, y, w, h, k) {
+  P.card(x, y, w, h);
+  let lx = x + 22; if (k.dot) { P.dot(lx + 6, y + 37, k.dot); lx += 22; }
+  P.text(k.label, lx, y + 44, { size: 21, weight: 600, color: '#64748b', max: x + w - 22 - lx });
+  P.text(k.val, x + 22, y + 106, { size: 56, weight: 700, color: k.color || '#1e293b' });
+  if (k.bar !== undefined) { P.rect(x + 22, y + 118, w - 44, 10, 5, '#f1f5f9'); if (k.bar > 0) P.rect(x + 22, y + 118, Math.min(1, k.bar) * (w - 44), 10, 5, '#22c55e'); }
+  if (k.sub) P.text(k.sub, x + 22, y + h - 16, { size: 18, color: '#94a3b8', max: w - 44 });
+}
+const rptGroupH = n => 110 + n * 46;
+function rptGroup(P, x, y, w, h, gr) {
+  P.card(x, y, w, h);
+  P.text(gr.title, x + 22, y + 46, { size: 23, weight: 700, color: '#1e293b', max: w - 150 });
+  P.text(gr.tot, x + w - 22, y + 58, { size: 52, weight: 700, color: gr.color, align: 'right' });
+  P.text(gr.sub, x + 22, y + 80, { size: 17, color: '#94a3b8', max: w - 44 });
+  gr.rows.forEach((r, i) => {
+    const yy = y + 98 + i * 46; P.line(x + 22, yy, w - 44);
+    P.dot(x + 30, yy + 25, r.c); P.text(r.l, x + 48, yy + 32, { size: 20, color: '#334155', max: w - 140 });
+    P.text(r.v, x + w - 22, yy + 32, { size: 21, weight: 700, align: 'right' });
+  });
+}
+// Gráfico de Chart.js dibujado aparte, a tamaño fijo, para pegarlo en el reporte
+function rptChart(cfg, w, h, S) {
+  if (typeof Chart === 'undefined' || !cfg) return null;
+  const box = document.createElement('div'); box.style.cssText = `position:fixed;left:-20000px;top:0;width:${w}px;height:${h}px;pointer-events:none`;
+  const cv = document.createElement('canvas'); cv.width = w; cv.height = h; cv.style.width = w + 'px'; cv.style.height = h + 'px';
+  box.appendChild(cv); document.body.appendChild(box);
+  const o = cfg.options || {}, pl = o.plugins || {}, big = { size: 17 }, scales = {};
+  Object.keys(o.scales || {}).forEach(k => { const sc = o.scales[k]; scales[k] = { ...sc, ticks: { ...(sc.ticks || {}), font: big } }; });
+  const df = Chart.defaults && Chart.defaults.font, prev = df ? df.size : null; if (df) df.size = 17;
+  let ch = null;
+  try {
+    ch = new Chart(cv, { type: cfg.type, data: JSON.parse(JSON.stringify(cfg.data)), plugins: cfg.plugins || [],
+      options: { ...o, scales, responsive: false, maintainAspectRatio: false, animation: false, devicePixelRatio: S, events: [], onClick: undefined, onHover: undefined,
+        plugins: { ...pl, tooltip: { enabled: false }, legend: pl.legend ? { ...pl.legend, labels: { ...(pl.legend.labels || {}), boxWidth: 18, font: big } } : pl.legend } } });
+    ch.draw();
+  } catch (e) { try { if (ch) ch.destroy(); } catch (_) {} box.remove(); if (df) df.size = prev; return null; }
+  if (df) df.size = prev;
+  return { cv, done: () => { try { ch.destroy(); } catch (_) {} box.remove(); } };
+}
+function rptChartCard(P, x, y, w, h, id) {
+  const e = CFGS[id]; P.card(x, y, w, h);
+  const tl = P.wrap(e ? e.title : '', w - 44, 21, 700, 2);
+  tl.forEach((l, i) => P.text(l, x + 22, y + 42 + i * 26, { size: 21, weight: 700, color: '#1e293b' }));
+  if (P.dry) return;
+  const top = 58 + (tl.length - 1) * 26, cw = w - 32, chh = h - top - 14, r = e ? rptChart(e.cfg, cw, chh, P.S) : null;
+  if (r) { P.g.drawImage(r.cv, x + 16, y + top, cw, chh); r.done(); }
+  else P.text('Gráfico no disponible', x + w / 2, y + h / 2, { align: 'center', color: '#94a3b8' });
+}
+const RPT_FN = {
+  vol(P, y, d) {
+    const k = [{ label: 'Asignadas en el rango', val: n0(d.asigN), sub: 'creadas en el periodo' },
+      { label: 'Resueltas', val: n0(d.total), color: '#16a34a', sub: 'en el periodo' },
+      { label: 'Pendientes (cola actual)', val: n0(d.pendN), color: '#2563eb', sub: `${n0(d.atras)} de días anteriores${d.nProgPend ? ` · ${n0(d.nProgPend)} programadas` : ''}` },
+      { label: 'Avance', val: d.avance + '%', bar: d.avance / 100, sub: 'resueltas ÷ (resueltas + pendientes)' }];
+    return rptGrid(P, y, 4, 2, 170, (x, yy, w, h, i) => rptKpi(P, x, yy, w, h, k[i]));
+  },
+  tipo(P, y, d) {
+    const k = [{ label: 'Visitas físicas', val: n0(d.fis), color: '#2563eb', dot: COLOR['Visita Física'], sub: `${pct(d.fis, d.total)}%${d.distAvg !== null ? ' · dist. prom. ' + d.distAvg + ' m' : ''}` },
+      { label: 'Visitas remotas', val: n0(d.rem), color: '#7c3aed', dot: COLOR['Visita Remota'], sub: `${pct(d.rem, d.total)}%` },
+      { label: 'No visitados', val: n0(d.nov), color: '#475569', dot: COLOR['No Visitado'], sub: `${pct(d.nov, d.total)}%` },
+      { label: 'Fuera de ruta', val: n0(d.fuera), color: '#d97706', sub: 'agregadas por el técnico' }];
+    return rptGrid(P, y, 4, 2, 170, (x, yy, w, h, i) => rptKpi(P, x, yy, w, h, k[i]));
+  },
+  inc(P, y, d) {
+    const g1 = { title: 'Visitas activas', tot: n0(d.act), color: '#16a34a', sub: `${pct(d.act, d.total)}% de las visitas resueltas`, rows: ACT.map(s => ({ l: s, v: n0(d.st[s] || 0), c: COLOR[s] })) };
+    const g2 = { title: 'Total averías', tot: n0(d.ave), color: '#dc2626', sub: `${pct(d.ave, d.total)}% de las visitas resueltas`, rows: AV.map(s => ({ l: s, v: n0(d.st[s] || 0), c: COLOR[s] })) };
+    y = rptGrid(P, y, 2, 2, rptGroupH(Math.max(g1.rows.length, g2.rows.length)), (x, yy, w, h, i) => rptGroup(P, x, yy, w, h, i ? g2 : g1)) + RPT.GAP;
+    const k = [{ label: 'Tienda cerrada', val: n0(d.cer), color: '#334155', dot: COLOR['Tienda Cerrada'], sub: `${pct(d.cer, d.total)}% · incidencia única` },
+      { label: 'Solicitud de retiro', val: n0(d.ret), color: '#7c3aed', dot: COLOR['Solicitud de Retiro'], sub: `${pct(d.ret, d.total)}% · otra incidencia` },
+      { label: 'Tiendas retiradas', val: n0(d.retN), color: '#be123c', dot: COLOR['Tienda Retirada'], sub: 'fuera de Resueltas' }];
+    return rptGrid(P, y, 3, 3, 170, (x, yy, w, h, i) => rptKpi(P, x, yy, w, h, k[i]));
+  },
+  dist(P, y) {
+    y = rptGrid(P, y, 2, 2, 400, (x, yy, w, h, i) => rptChartCard(P, x, yy, w, h, i ? 'ch-inc' : 'ch-tipo')) + RPT.GAP;
+    return rptGrid(P, y, 1, 1, 380, (x, yy, w, h) => rptChartCard(P, x, yy, w, h, 'ch-trend'));
+  },
+  tec(P, y) {
+    const ids = ['ch-t1', 'ch-t2', 'ch-t3', 'ch-t5', 'ch-t6', 'ch-t4'].filter(id => CFGS[id]);
+    if (!ids.length) { P.card(RPT.PAD, y, RPT.W - 2 * RPT.PAD, 110); P.text('Sin técnicos en el periodo', RPT.W / 2, y + 64, { align: 'center', color: '#94a3b8' }); return y + 110; }
+    const hOf = id => { const e = CFGS[id], nds = (e.cfg.data.datasets || []).length; return Math.round(Math.max(300, Math.min(640, (e.h || 220) * 1.25 + 106 + (nds > 3 ? Math.ceil(nds / 2) * 28 : 0)))); };
+    const w = (RPT.W - 2 * RPT.PAD - RPT.GAP) / 2;
+    for (let i = 0; i < ids.length; i += 2) {
+      const h = Math.max(hOf(ids[i]), ids[i + 1] ? hOf(ids[i + 1]) : 0);
+      rptChartCard(P, RPT.PAD, y, w, h, ids[i]);
+      if (ids[i + 1]) rptChartCard(P, RPT.PAD + w + RPT.GAP, y, w, h, ids[i + 1]);
+      y += h + RPT.GAP;
+    }
+    return y - RPT.GAP;
+  },
+  res(P, y, d) {
+    const rows = d.tabla || [], x0 = RPT.PAD, w = RPT.W - 2 * RPT.PAD;
+    if (!rows.length) { P.card(x0, y, w, 110); P.text('Sin técnicos en el periodo', RPT.W / 2, y + 64, { align: 'center', color: '#94a3b8' }); return y + 110; }
+    const cols = [['Asign.', 'a'], ['Resuel.', 'r'], ['Pend.', 'p'], ['Físicas', 'fis'], ['Remotas', 'rem'], ['No visit.', 'nov'], ['Activas', 'act', '#15803d'], ['Averías', 'ave', '#b91c1c'], ['Cerradas', 'cer'], ['Avance', 'av']];
+    const cw = 68, nameW = w - 32 - cols.length * cw, rh = 50, hh = 58, H = hh + (rows.length + 1) * rh + 8;
+    const sum = k => rows.reduce((a, r) => a + r[k], 0);
+    const tot = { t: { Nombre_Apellido: 'Total' }, a: sum('a'), r: sum('r'), p: sum('p'), fis: sum('fis'), rem: sum('rem'), nov: sum('nov'), act: sum('act'), ave: sum('ave'), cer: sum('cer') };
+    P.card(x0, y, w, H);
+    P.rect(x0 + 1, y + 1, w - 2, hh - 2, 15, '#f8fafc');
+    P.text('Técnico', x0 + 18, y + 37, { size: 16, weight: 700, color: '#64748b' });
+    let hs = 16; P.font(hs, 700); while (hs > 11 && cols.some(([l]) => P.g.measureText(l).width > cw - 6)) { hs--; P.font(hs, 700); }
+    cols.forEach(([l], i) => P.text(l, x0 + 16 + nameW + i * cw + cw / 2, y + 37, { size: hs, weight: 700, color: '#64748b', align: 'center' }));
+    [...rows, tot].forEach((r, j) => {
+      const yy = y + hh + j * rh, last = j === rows.length;
+      if (last) P.rect(x0 + 8, yy + 4, w - 16, rh - 6, 10, '#f1f5f9'); else P.line(x0 + 16, yy, w - 32);
+      const vals = { ...r, av: pct(r.r, r.r + r.p) + '%' };
+      P.text(r.t.Nombre_Apellido, x0 + 18, yy + 33, { size: 20, weight: last ? 700 : 500, color: '#1e293b', max: nameW - 12 });
+      cols.forEach(([, k, c], i) => P.text(typeof vals[k] === 'number' ? n0(vals[k]) : vals[k], x0 + 16 + nameW + i * cw + cw / 2, yy + 33, { size: 20, weight: last || k === 'r' ? 700 : 400, color: c || '#0f172a', align: 'center' }));
+    });
+    return y + H;
+  }
+};
+function rptHeader(P, d) {
+  if (!P.dry) { P.g.fillStyle = '#ffffff'; P.g.fillRect(0, 0, RPT.W, 148); P.g.fillStyle = RPT.ORANGE; P.g.fillRect(0, 0, RPT.W, 10); }
+  if (!P.dry && rptLogo) { const lh = 58, lw = lh * rptLogo.naturalWidth / rptLogo.naturalHeight; P.g.drawImage(rptLogo, RPT.PAD, 44, lw, lh); }
+  else P.text('winkel', RPT.PAD, 92, { size: 50, weight: 800, color: RPT.ORANGE });
+  P.text('Dashboard · Visitas Técnicas', RPT.W - RPT.PAD, 62, { size: 26, weight: 700, color: RPT.INK, align: 'right', max: 600 });
+  P.text('Periodo: ' + d.rango, RPT.W - RPT.PAD, 93, { size: 20, weight: 600, color: '#475569', align: 'right', max: 600 });
+  P.text((d.tec ? 'Técnico: ' + d.tec : 'Todos los técnicos') + ' · Generado ' + d.gen, RPT.W - RPT.PAD, 121, { size: 17, color: '#94a3b8', align: 'right', max: 600 });
+  P.line(0, 146.5, RPT.W, '#e2e8f0');
+  return 148;
+}
+function rptTitulo(P, y, t) {
+  if ('letterSpacing' in P.g) P.g.letterSpacing = '1.5px';
+  P.text(t.toUpperCase(), RPT.PAD, y + 46, { size: 20, weight: 700, color: '#475569' });
+  if ('letterSpacing' in P.g) P.g.letterSpacing = '0px';
+  return y + 66;
+}
+// Dibuja las secciones (con o sin encabezado) y devuelve el canvas; el alto se calcula antes con una pasada "en seco"
+function rptImagen(keys, d, conHeader) {
+  const nombre = Object.fromEntries(RPT_SECS.map(s => [s[0], s[1]]));
+  const run = P => { let y = conHeader ? rptHeader(P, d) : 0; keys.forEach(k => { y = rptTitulo(P, y, nombre[k]); y = RPT_FN[k](P, y, d) + 14; }); return keys.length ? y + RPT.PAD - 14 : y; };
+  const H = Math.ceil(run(rptPainter(document.createElement('canvas').getContext('2d'), true)));
+  let S = 2; const MAXPX = 16e6;                                           // límite de tamaño de canvas en iPhone
+  if (RPT.W * S * H * S > MAXPX) S = Math.max(1, Math.floor(Math.sqrt(MAXPX / (RPT.W * H)) * 10) / 10);
+  const cv = document.createElement('canvas'); cv.width = Math.round(RPT.W * S); cv.height = Math.round(H * S);
+  const g = cv.getContext('2d'); g.scale(S, S); g.fillStyle = '#f1f5f9'; g.fillRect(0, 0, RPT.W, H);
+  run(rptPainter(g, false, S));
+  cv._lw = RPT.W; cv._lh = H;
+  return cv;
+}
+const rptBlob = (cv, type, q) => new Promise((res, rej) => cv.toBlob(b => b ? res(b) : rej(new Error('no se pudo crear la imagen')), type, q));
+// PDF mínimo (A4 vertical) con imágenes JPEG; varias secciones por página cuando caben, con el encabezado arriba de cada página
+async function rptPdf(hdr, secs) {
+  const PW = 595.28, PH = 841.89, M = 24, s = (PW - 2 * M) / RPT.W;
+  const jpg = async cv => ({ b: new Uint8Array(await (await rptBlob(cv, 'image/jpeg', 0.92)).arrayBuffer()), w: cv.width, h: cv.height });
+  const H = await jpg(hdr), pages = [];
+  let cur, y;
+  const nueva = () => { cur = [{ im: H, x: M, y: M, w: RPT.W * s, h: hdr._lh * s }]; pages.push(cur); y = M + hdr._lh * s + 4; };
+  nueva();
+  for (const cv of secs) {
+    const im = await jpg(cv); let w = RPT.W * s, h = cv._lh * s;
+    if (h > PH - M - y && cur.length > 1) nueva();
+    const room = PH - M - y; if (h > room) { w *= room / h; h = room; }
+    cur.push({ im, x: (PW - w) / 2, y, w, h }); y += h + 4;
+  }
+  const enc = new TextEncoder(), parts = [], offs = []; let len = 0;
+  const add = x => { const b = typeof x === 'string' ? enc.encode(x) : x; parts.push(b); len += b.length; };
+  const obj = (n, f) => { offs[n] = len; add(`${n} 0 obj\n`); f(); add('\nendobj\n'); };
+  let next = 4; const plan = pages.map(pg => { const o = { page: next++, content: next++, imgs: pg.map(() => next++) }; return o; });
+  add('%PDF-1.4\n%âãÏÓ\n');
+  obj(1, () => add('<< /Type /Catalog /Pages 2 0 R >>'));
+  obj(2, () => add(`<< /Type /Pages /Count ${pages.length} /Kids [${plan.map(o => o.page + ' 0 R').join(' ')}] >>`));
+  obj(3, () => add('<< /Title (Dashboard - Visitas Tecnicas) /Producer (Winkel - Panel de Supervision) >>'));
+  pages.forEach((pg, i) => {
+    const o = plan[i], f = v => v.toFixed(2);
+    const cs = pg.map((it, k) => `q ${f(it.w)} 0 0 ${f(it.h)} ${f(it.x)} ${f(PH - it.y - it.h)} cm /Im${k} Do Q`).join('\n');
+    obj(o.page, () => add(`<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PW} ${PH}] /Resources << /XObject << ${o.imgs.map((n, k) => `/Im${k} ${n} 0 R`).join(' ')} >> >> /Contents ${o.content} 0 R >>`));
+    obj(o.content, () => add(`<< /Length ${cs.length} >>\nstream\n${cs}\nendstream`));
+    pg.forEach((it, k) => obj(o.imgs[k], () => { add(`<< /Type /XObject /Subtype /Image /Width ${it.im.w} /Height ${it.im.h} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${it.im.b.length} >>\nstream\n`); add(it.im.b); add('\nendstream'); }));
+  });
+  const xref = len;
+  add(`xref\n0 ${next}\n0000000000 65535 f \n`);
+  for (let k = 1; k < next; k++) add(String(offs[k]).padStart(10, '0') + ' 00000 n \n');
+  add(`trailer\n<< /Size ${next} /Root 1 0 R /Info 3 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
+  return new Blob(parts, { type: 'application/pdf' });
+}
+function openRpt() {
+  if (!S.rpt) return toast('Abre el Dashboard primero', 'warn');
+  const pf = rptPrefs() || {}, sel = new Set(pf.secs || RPT_SECS.map(s => s[0]));
+  openModal(`<div class="p-5 space-y-4">
+    <div><div class="text-lg font-bold">📤 Compartir dashboard</div><div class="text-xs text-slate-500">${esc(rangeLabel())} · ${esc(S.filtroTec ? nameOf(S.filtroTec) : 'Todos los técnicos')} · tal como está filtrado ahora</div></div>
+    <div><div class="flex items-center justify-between mb-1.5"><span class="text-sm font-semibold">Secciones</span><span class="text-xs"><button type="button" class="text-blue-600 font-semibold" data-rptall="1">Todas</button> · <button type="button" class="text-blue-600 font-semibold" data-rptall="0">Ninguna</button></span></div>
+      <div class="grid sm:grid-cols-2 gap-1.5">${RPT_SECS.map(([k, t]) => `<label class="flex items-center gap-2 text-sm border border-slate-200 rounded-lg px-2.5 py-2 cursor-pointer"><input type="checkbox" class="rpt-sec" value="${k}" ${sel.has(k) ? 'checked' : ''}> ${t}</label>`).join('')}</div></div>
+    <div><div class="text-sm font-semibold mb-1.5">Formato</div>
+      <label class="flex items-start gap-2 text-sm border border-slate-200 rounded-lg px-2.5 py-2 mb-1.5 cursor-pointer"><input type="radio" name="rptFmt" value="png" class="mt-1" ${pf.fmt !== 'pdf' ? 'checked' : ''}><span><b>Imágenes PNG</b> · para WhatsApp: una imagen por sección, nítidas y fáciles de leer en el teléfono</span></label>
+      <label class="flex items-start gap-2 text-sm border border-slate-200 rounded-lg px-2.5 py-2 cursor-pointer"><input type="radio" name="rptFmt" value="pdf" class="mt-1" ${pf.fmt === 'pdf' ? 'checked' : ''}><span><b>PDF</b> · un solo documento A4, para correo, archivo o impresión</span></label>
+      <label id="rptUnirBox" class="flex items-center gap-2 text-xs text-slate-600 mt-2 cursor-pointer ${pf.fmt === 'pdf' ? 'hidden' : ''}"><input type="checkbox" id="rptUnir" ${pf.unir ? 'checked' : ''}> Unir todo en una sola imagen (cómoda en PC; en el teléfono se lee mejor una por sección)</label></div>
+    <div class="flex gap-2"><button type="button" class="btn btn-ghost flex-1" data-close>Cerrar</button><button type="button" id="rptGen" class="btn btn-primary flex-1">Generar</button></div>
+    <div id="rptOut"></div>
+  </div>`);
+  $('#modalBody').querySelectorAll('[data-rptall]').forEach(b => b.addEventListener('click', () => $('#modalBody').querySelectorAll('.rpt-sec').forEach(c => { c.checked = b.dataset.rptall === '1'; })));
+  $('#modalBody').querySelectorAll('input[name=rptFmt]').forEach(r => r.addEventListener('change', () => $('#rptUnirBox').classList.toggle('hidden', r.value === 'pdf' && r.checked)));
+  $('#rptGen').addEventListener('click', rptGenerar);
+}
+async function rptGenerar() {
+  const keys = [...$('#modalBody').querySelectorAll('.rpt-sec:checked')].map(c => c.value);
+  if (!keys.length) return toast('Elige al menos una sección', 'warn');
+  const fmt = ($('#modalBody').querySelector('input[name=rptFmt]:checked') || {}).value || 'png', unir = $('#rptUnir').checked;
+  rptPrefs({ secs: keys, fmt, unir });
+  const btn = $('#rptGen'); btn.disabled = true; btn.textContent = 'Generando…';
+  (S.rptUrls || []).forEach(u => URL.revokeObjectURL(u)); S.rptUrls = []; S.rptFiles = [];
+  try {
+    await rptCargarLogo();
+    await new Promise(r => setTimeout(r, 30));
+    const d = { ...S.rpt, rango: rangeLabel(), tec: S.filtroTec ? nameOf(S.filtroTec) : '', gen: fechaHoraTxt(new Date()) };
+    const base = 'dashboard_' + S.rango.desde + (S.rango.hasta !== S.rango.desde ? '_al_' + S.rango.hasta : '');
+    const slug = Object.fromEntries(RPT_SECS.map(s => [s[0], s[2]]));
+    const files = [];
+    if (fmt === 'pdf') files.push(new File([await rptPdf(rptImagen([], d, true), keys.map(k => rptImagen([k], d, false)))], base + '.pdf', { type: 'application/pdf' }));
+    else if (unir) files.push(new File([await rptBlob(rptImagen(keys, d, true), 'image/png')], base + '.png', { type: 'image/png' }));
+    else for (let i = 0; i < keys.length; i++) files.push(new File([await rptBlob(rptImagen([keys[i]], d, true), 'image/png')], `${base}_${i + 1}_${slug[keys[i]]}.png`, { type: 'image/png' }));
+    S.rptFiles = files;
+    const kb = b => b.size > 1048576 ? (b.size / 1048576).toFixed(1) + ' MB' : Math.round(b.size / 1024) + ' KB';
+    const puede = !!(navigator.canShare && navigator.share && navigator.canShare({ files }));
+    $('#rptOut').innerHTML = `<div class="border-t border-slate-100 pt-3 space-y-2">
+      <div class="text-sm font-semibold text-green-700">✅ ${files.length === 1 ? 'Archivo listo' : files.length + ' imágenes listas'}</div>
+      <div class="grid ${fmt === 'pdf' ? '' : 'grid-cols-2'} gap-2 max-h-72 overflow-y-auto">${files.map(f => { const u = URL.createObjectURL(f); S.rptUrls.push(u);
+        return fmt === 'pdf' ? `<a href="${u}" target="_blank" class="flex items-center gap-2 border border-slate-200 rounded-lg p-2 text-sm"><span class="text-2xl">📄</span><span class="min-w-0"><b class="block truncate">${esc(f.name)}</b><span class="text-xs text-slate-500">${kb(f)}</span></span></a>`
+          : `<a href="${u}" target="_blank" class="block border border-slate-200 rounded-lg overflow-hidden bg-slate-50"><img src="${u}" alt="" class="w-full h-28 object-cover object-top"><div class="text-[10px] text-slate-500 px-1.5 py-1 truncate">${esc(f.name)} · ${kb(f)}</div></a>`; }).join('')}</div>
+      <div class="flex gap-2">${puede ? `<button type="button" id="rptShare" class="btn btn-primary flex-1">📤 Compartir</button>` : ''}<button type="button" id="rptDown" class="btn ${puede ? 'btn-outline' : 'btn-primary'} flex-1">⬇️ Descargar</button></div>
+      ${puede ? '<div class="text-[11px] text-slate-500">Compartir abre el menú del teléfono: elige WhatsApp y el chat de la directiva.</div>' : ''}</div>`;
+    if (puede) $('#rptShare').addEventListener('click', rptCompartir);
+    $('#rptDown').addEventListener('click', rptDescargar);
+  } catch (e) { toast('No se pudo generar: ' + e.message, 'error'); }
+  finally { btn.disabled = false; btn.textContent = 'Generar'; }
+}
+async function rptCompartir() {
+  const files = S.rptFiles || []; if (!files.length) return;
+  try { await navigator.share({ files }); }
+  catch (e) { if (e && e.name !== 'AbortError') toast('No se pudo compartir (' + e.message + '). Usa Descargar.', 'warn'); }
+}
+function rptDescargar() {
+  (S.rptFiles || []).forEach((f, i) => setTimeout(() => {
+    const a = document.createElement('a'), u = URL.createObjectURL(f); a.href = u; a.download = f.name; document.body.appendChild(a); a.click();
+    setTimeout(() => { URL.revokeObjectURL(u); a.remove(); }, 5000);
+  }, i * 450));
 }
 
 function setDrill(d) {
@@ -2394,6 +2683,7 @@ function bindEvents() {
   root.addEventListener('click', async e => {
     const t = e.target;
     let el;
+    if ((el = t.closest('[data-rpt]'))) return openRpt();
     if ((el = t.closest('[data-preset]'))) {
       const k = el.dataset.preset;
       if (k === 'custom') { S.rango.preset = 'custom'; renderCurrent(false); return; }
