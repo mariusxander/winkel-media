@@ -1,5 +1,5 @@
 /* Service Worker — Panel de Supervisión (alcance: esta carpeta /admin/) */
-const VERSION = 'vta-v18';
+const VERSION = 'vta-v19';
 const SHELL_CACHE = 'vta-shell-' + VERSION;
 
 const SHELL = ['./', 'index.html', 'manifest.json', '../icons/admin-192.png?v=2', '../icons/admin-512.png?v=2', '../icons/admin-maskable-512.png?v=2', '../icons/admin-apple-touch.png?v=2', '../icons/winkel-logo.png?v=2', '../icons/winkel-logo-blanco.png?v=2'];
@@ -67,4 +67,3 @@ self.addEventListener('fetch', event => {
     event.respondWith(staleWhileRevalidate(req));
   }
 });
-
